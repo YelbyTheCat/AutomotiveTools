@@ -77,14 +77,15 @@ h1 {
 
 /* Responsive container wrapper */
 .table-responsive-wrapper {
-  overflow-x: auto;
+  overflow-x: visible;
   width: 100%;
 }
 
 /* Base table styles */
 .styled-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate; /* Often cleaner than collapse with sticky th borders */
+  border-spacing: 0;
   border: 1px solid #d1d5db;
   text-align: center;
   font-size: 0.875rem;
@@ -93,14 +94,22 @@ h1 {
 /* Table header styles */
 .styled-table thead {
   background-color: #f3f4f6;
-  border-bottom: 1px solid #d1d5db;
 }
 
 .styled-table th {
-  border: 1px solid #d1d5db;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: #f3f4f6; /* Must sit on th/thead th so scrolling rows don't show through */
+  border-right: 1px solid #d1d5db;
+  border-bottom: 1px solid #d1d5db;
   padding: 0.5rem 1rem;
   font-weight: 600;
   color: #374151;
+}
+
+.styled-table th:last-child {
+  border-right: none;
 }
 
 /* Table body styles */
