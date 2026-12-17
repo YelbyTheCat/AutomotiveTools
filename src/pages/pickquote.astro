@@ -3,6 +3,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 const pageTitle = "Pick Quote Reader";
 ---
+
 <style>
   /* Container inside the single TD */
   .ford-multi-cell {
@@ -19,7 +20,8 @@ const pageTitle = "Pick Quote Reader";
     justify-content: center;
     min-width: 2.25rem;
     padding: 0.25rem 0.5rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family:
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.85rem;
     font-weight: 600;
     color: #1e293b;
@@ -72,6 +74,17 @@ const pageTitle = "Pick Quote Reader";
     <span class="text-sm font-medium text-gray-900">Ford Mode</span>
   </div>
 
+  <div class="mb-4">
+    <label for="warranty-select" class="mr-2 text-sm font-medium text-gray-900">
+      Warranty:
+    </label>
+    <select name="warranty" id="warranty-select">
+      <option value="default" selected>Default</option>
+      <!-- <option value="assurant">Assurant</option> -->
+      <option value="ethos">Ethos</option>
+    </select>
+  </div>
+
   <form id="upload-form" class="mb-6">
     <input type="file" id="pdf-file" accept=".pdf" class="mb-2 block" />
   </form>
@@ -81,186 +94,234 @@ const pageTitle = "Pick Quote Reader";
   <div id="toast">Copied to clipboard!</div>
 
   <script>
-  import { extractQuoteFromPDF } from "../scripts/tableExtraction";
+    import { extractQuoteFromPDF } from "../scripts/tableExtraction";
 
-  let isFordMode = false;
-  let currentTableData: any[] = [];
-  let total = 0;
+    // type WarrantyKey = "default" | "assurant" | "ethos";
+    type WarrantyKey = "default"| "ethos";
 
-  const form = document.getElementById("upload-form");
-  const fordToggle = document.getElementById("ford-mode-toggle") as HTMLInputElement;
-
-  fordToggle?.addEventListener("change", (e) => {
-    isFordMode = (e.target as HTMLInputElement).checked;
-    if (currentTableData.length > 0) {
-      renderTable(currentTableData);
-    }
-  });
-
-  form?.addEventListener("change", async (e) => {
-    if (e.target === fordToggle) return;
-    
-    e.preventDefault();
-    const fileInput = document.getElementById("pdf-file") as HTMLInputElement;
-    if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
-
-    const formData = new FormData();
-    formData.append("pdf", fileInput.files[0]);
-
-    try {
-      currentTableData = await extractQuoteFromPDF(formData);
-      const sum = getSumFromTable("Amount", currentTableData);
-      total = sum;
-      renderTable(currentTableData);
-    } catch (err) {
-      console.error("Parsing failed:", err);
-      alert("An error occurred while parsing the PDF.");
-    }
-  });
-
-  const getSumFromTable = (propertyName: string, table: any[]) => {
-    let sum = 0;
-    for (let i = 0; i < table.length; i++) {
-      const currentRow = table[i];
-      const amount = Number(currentRow[propertyName]);
-      sum += amount;
-    }
-    return sum;
-  }
-
-  const showToast = (message = "Copied to clipboard!") => {
-    const toast = document.getElementById("toast");
-    if (!toast) return;
-
-    toast.textContent = message;
-    toast.classList.add("show");
-
-    if ((window as any).toastTimeout) {
-      clearTimeout((window as any).toastTimeout);
+    interface ColumnDef {
+      key: string;
+      label: string;
     }
 
-    (window as any).toastTimeout = setTimeout(() => {
-      toast.classList.remove("show");
-    }, 2000);
-  };
-
-  const formatStandardPartNumber = (partObj: Record<string, any>): string => {
-    const prefix = partObj.prefix ?? partObj.part1 ?? "";
-    const base = partObj.base ?? partObj.part2 ?? "";
-    const suffix = partObj.suffix ?? partObj.part3 ?? "";
-
-    return [prefix, base, suffix]
-      .map((val) => String(val).trim())
-      .filter((val) => val.length > 0)
-      .join("-");
-  };
-
-  const getFordParts = (partObj: Record<string, any>): [string, string, string] => {
-    const keys = Object.keys(partObj);
-    const prefix = String(partObj.prefix ?? partObj.part1 ?? partObj[keys[0]] ?? "").trim();
-    const base = String(partObj.base ?? partObj.part2 ?? partObj[keys[1]] ?? "").trim();
-    const suffix = String(partObj.suffix ?? partObj.part3 ?? partObj[keys[2]] ?? "").trim();
-
-    return [prefix, base, suffix];
-  };
-
-  const renderTable = (rows: any[]) => {
-    const container = document.getElementById("result-container");
-    if (!container) return;
-
-    let html = '<div class="table-responsive-wrapper"><table class="styled-table">';
-    const columnNames = [
-      "ShipQty",
-      "BOQty",
-      "PartNumber",
-      "PartDescription",
-      "Bin",
-      "List",
-      "Net",
-      "Amount",
-    ];
-    const columnNameHeaders = [
-      "#",
-      "Ship Qty",
-      "BO Qty",
-      "Part Number",
-      "Part Description",
-      "Bin",
-      "List",
-      "Net",
-      "Amount",
+    const ALL_COLUMNS: ColumnDef[] = [
+      { key: "index", label: "#" },
+      { key: "ShipQty", label: "Ship Qty" },
+      { key: "BOQty", label: "BO Qty" },
+      { key: "PartNumber", label: "Part Number" },
+      { key: "PartDescription", label: "Part Description" },
+      { key: "Bin", label: "Bin" },
+      { key: "List", label: "List" },
+      { key: "Net", label: "Net" },
+      { key: "Amount", label: "Amount" },
     ];
 
-    html += "<thead><tr>";
-    columnNameHeaders.forEach((name) => {
-      html += `<th>${name}</th>`;
-    });
-    html += "</tr></thead><tbody>";
+    const COLUMN_MAP: Record<string, ColumnDef> = Object.fromEntries(
+      ALL_COLUMNS.map((col) => [col.key, col]),
+    );
 
-    rows.forEach((row, idx) => {
-      html += "<tr>";
-      html += `<td class="row-toggle" style="cursor: pointer; font-weight: bold;">${idx + 1}</td>`;
+    // Exact column order per warranty selection
+    const WARRANTY_COLUMNS: Record<WarrantyKey, string[]> = {
+      default: ALL_COLUMNS.map((col) => col.key),
+      // assurant: ["index", "ShipQty", "PartNumber", "PartDescription", "List", "Amount"],
+      ethos: ["index", "PartDescription", "PartNumber", "ShipQty", "List"],
+    };
 
-      columnNames.forEach((cellKey) => {
-        const rawValue = row[cellKey] !== undefined ? row[cellKey] : "";
-        const isPartNumber = cellKey === "PartNumber";
-        const isObject = typeof rawValue === "object" && rawValue !== null;
+    let isFordMode = false;
+    let selectedWarranty: WarrantyKey = "default";
+    let currentTableData: any[] = [];
+    let total = 0;
 
-        if (isPartNumber && isObject) {
-          if (isFordMode) {
-            const [prefix, base, suffix] = getFordParts(rawValue);
+    const form = document.getElementById("upload-form");
+    const fordToggle = document.getElementById(
+      "ford-mode-toggle",
+    ) as HTMLInputElement;
+    const warrantySelect = document.getElementById(
+      "warranty-select",
+    ) as HTMLSelectElement;
 
-            html += `<td class="ford-multi-cell">
-              <span class="copy-subcell" data-copy="${prefix}">${prefix}</span>
-              <span class="subcell-divider">•</span>
-              <span class="copy-subcell" data-copy="${base}">${base}</span>
-              <span class="subcell-divider">•</span>
-              <span class="copy-subcell" data-copy="${suffix}">${suffix}</span>
-            </td>`;
-          } else {
-            const formattedPart = formatStandardPartNumber(rawValue);
-            html += `<td data-copy="${formattedPart}">${formattedPart}</td>`;
-          }
-        } else {
-          const stringVal = isObject ? JSON.stringify(rawValue) : rawValue;
-          html += `<td data-copy="${stringVal}">${stringVal}</td>`;
-        }
-      });
-
-      html += "</tr>";
-    });
-
-    html += `<tr>Sum: $${total.toFixed(2)} | Tax: $${(total * 0.06).toFixed(2)} | Total: $${(total * 1.06).toFixed(2)}</tr>`;
-
-    html += "</tbody></table></div>";
-    container.innerHTML = html;
-
-    const tableBody = container.querySelector("tbody");
-    tableBody?.addEventListener("click", async (e) => {
-      const target = e.target as HTMLElement;
-      if (!target) return;
-
-      const row = target.closest("tr");
-      if (!row) return;
-
-      if (target.classList.contains("row-toggle")) {
-        row.classList.toggle("strikethrough-row");
-        return;
+    fordToggle?.addEventListener("change", (e) => {
+      isFordMode = (e.target as HTMLInputElement).checked;
+      if (currentTableData.length > 0) {
+        renderTable(currentTableData);
       }
+    });
 
-      const copyTarget = target.closest("[data-copy]") as HTMLElement;
-      const textToCopy = copyTarget?.getAttribute("data-copy") || "";
+    warrantySelect?.addEventListener("change", (e) => {
+      const value = (e.target as HTMLSelectElement).value as WarrantyKey;
+      selectedWarranty = value in WARRANTY_COLUMNS ? value : "default";
+      if (currentTableData.length > 0) {
+        renderTable(currentTableData);
+      }
+    });
 
-      if (!textToCopy.trim()) return;
+    form?.addEventListener("change", async (e) => {
+      if (e.target === fordToggle || e.target === warrantySelect) return;
+
+      e.preventDefault();
+      const fileInput = document.getElementById("pdf-file") as HTMLInputElement;
+      if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
+
+      const formData = new FormData();
+      formData.append("pdf", fileInput.files[0]);
 
       try {
-        await navigator.clipboard.writeText(textToCopy);
-        showToast(`Copied: ${textToCopy} to clipboard!`);
+        currentTableData = await extractQuoteFromPDF(formData);
+        const sum = getSumFromTable("Amount", currentTableData);
+        total = sum;
+        renderTable(currentTableData);
       } catch (err) {
-        console.error("Failed to copy text: ", err);
-        showToast("Failed to copy!");
+        console.error("Parsing failed:", err);
+        alert("An error occurred while parsing the PDF.");
       }
     });
-  };
-</script>
+
+    const getActiveColumns = (): ColumnDef[] => {
+      const keys =
+        WARRANTY_COLUMNS[selectedWarranty] ?? WARRANTY_COLUMNS.default;
+      const ordered = keys
+        .map((key) => COLUMN_MAP[key])
+        .filter((col): col is ColumnDef => Boolean(col));
+      return ordered.length > 0 ? ordered : ALL_COLUMNS;
+    };
+
+    const getSumFromTable = (propertyName: string, table: any[]) => {
+      let sum = 0;
+      for (let i = 0; i < table.length; i++) {
+        const currentRow = table[i];
+        const amount = Number(currentRow[propertyName]);
+        sum += amount;
+      }
+      return sum;
+    };
+
+    const showToast = (message = "Copied to clipboard!") => {
+      const toast = document.getElementById("toast");
+      if (!toast) return;
+
+      toast.textContent = message;
+      toast.classList.add("show");
+
+      if ((window as any).toastTimeout) {
+        clearTimeout((window as any).toastTimeout);
+      }
+
+      (window as any).toastTimeout = setTimeout(() => {
+        toast.classList.remove("show");
+      }, 2000);
+    };
+
+    const formatStandardPartNumber = (partObj: Record<string, any>): string => {
+      const prefix = partObj.prefix ?? partObj.part1 ?? "";
+      const base = partObj.base ?? partObj.part2 ?? "";
+      const suffix = partObj.suffix ?? partObj.part3 ?? "";
+
+      return [prefix, base, suffix]
+        .map((val) => String(val).trim())
+        .filter((val) => val.length > 0)
+        .join("-");
+    };
+
+    const getFordParts = (
+      partObj: Record<string, any>,
+    ): [string, string, string] => {
+      const keys = Object.keys(partObj);
+      const prefix = String(
+        partObj.prefix ?? partObj.part1 ?? partObj[keys[0]] ?? "",
+      ).trim();
+      const base = String(
+        partObj.base ?? partObj.part2 ?? partObj[keys[1]] ?? "",
+      ).trim();
+      const suffix = String(
+        partObj.suffix ?? partObj.part3 ?? partObj[keys[2]] ?? "",
+      ).trim();
+
+      return [prefix, base, suffix];
+    };
+
+    const renderTable = (rows: any[]) => {
+      const container = document.getElementById("result-container");
+      if (!container) return;
+
+      const columns = getActiveColumns();
+
+      let html =
+        '<div class="table-responsive-wrapper"><table class="styled-table">';
+
+      html += "<thead><tr>";
+      columns.forEach((col) => {
+        html += `<th>${col.label}</th>`;
+      });
+      html += "</tr></thead><tbody>";
+
+      rows.forEach((row, idx) => {
+        html += "<tr>";
+
+        columns.forEach((col) => {
+          if (col.key === "index") {
+            html += `<td class="row-toggle" style="cursor: pointer; font-weight: bold;">${idx + 1}</td>`;
+            return;
+          }
+
+          const rawValue = row[col.key] !== undefined ? row[col.key] : "";
+          const isPartNumber = col.key === "PartNumber";
+          const isObject = typeof rawValue === "object" && rawValue !== null;
+
+          if (isPartNumber && isObject) {
+            if (isFordMode) {
+              const [prefix, base, suffix] = getFordParts(rawValue);
+
+              html += `<td class="ford-multi-cell">
+          <span class="copy-subcell" data-copy="${prefix}">${prefix}</span>
+          <span class="subcell-divider">•</span>
+          <span class="copy-subcell" data-copy="${base}">${base}</span>
+          <span class="subcell-divider">•</span>
+          <span class="copy-subcell" data-copy="${suffix}">${suffix}</span>
+        </td>`;
+            } else {
+              const formattedPart = formatStandardPartNumber(rawValue);
+              html += `<td data-copy="${formattedPart}">${formattedPart}</td>`;
+            }
+          } else {
+            const stringVal = isObject ? JSON.stringify(rawValue) : rawValue;
+            html += `<td data-copy="${stringVal}">${stringVal}</td>`;
+          }
+        });
+
+        html += "</tr>";
+      });
+
+      html += `<tr><td colspan="${columns.length}">Sum: $${total.toFixed(2)} | Tax: $${(total * 0.06).toFixed(2)} | Total: $${(total * 1.06).toFixed(2)}</td></tr>`;
+
+      html += "</tbody></table></div>";
+      container.innerHTML = html;
+
+      const tableBody = container.querySelector("tbody");
+      tableBody?.addEventListener("click", async (e) => {
+        const target = e.target as HTMLElement;
+        if (!target) return;
+
+        const row = target.closest("tr");
+        if (!row) return;
+
+        if (target.classList.contains("row-toggle")) {
+          row.classList.toggle("strikethrough-row");
+          return;
+        }
+
+        const copyTarget = target.closest("[data-copy]") as HTMLElement;
+        const textToCopy = copyTarget?.getAttribute("data-copy") || "";
+
+        if (!textToCopy.trim()) return;
+
+        try {
+          await navigator.clipboard.writeText(textToCopy);
+          showToast(`Copied: ${textToCopy} to clipboard!`);
+        } catch (err) {
+          console.error("Failed to copy text: ", err);
+          showToast("Failed to copy!");
+        }
+      });
+    };
+  </script>
 </BaseLayout>
